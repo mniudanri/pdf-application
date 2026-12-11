@@ -32,8 +32,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 public class PdfServiceTest {
@@ -57,21 +56,14 @@ public class PdfServiceTest {
         List<TrimmedImage> returnedImage = util.generateTrimmedImage(images, true, new ArrayList<>());
         PDRectangle returnedRectangle = util.resolveImageTargetSize(returnedImage, SizeStrategy.SMALLEST, null, null);
 
+        // mock util response
         Mockito.when(pdfUtil.generateTrimmedImage(eq(images), eq(true), anyList()))
                 .thenReturn(returnedImage);
         Mockito.when(pdfUtil.resolveImageTargetSize(eq(returnedImage), eq(SizeStrategy.SMALLEST), isNull(), isNull()))
                 .thenReturn(returnedRectangle);
 
-        PdfStubResponse response = pdfService.convertImagesToPdf(
-                images,
-                SizeStrategy.SMALLEST,
-                VerticalAlign.CENTER,
-                null,
-                null,
-                true,
-                true,
-                false
-        );
+        PdfStubResponse response = pdfService.convertImagesToPdf(images, SizeStrategy.SMALLEST, VerticalAlign.CENTER,
+                null, null, true, true, false);
 
         assertEquals(200, response.httpCode());
         assertNotNull(response.content());
@@ -90,6 +82,29 @@ public class PdfServiceTest {
             // Page 1 is taller than wide; Page 2 is wider than tall (adapted heights)
             assertTrue(page1Box.getHeight() > page1Box.getWidth());
             assertTrue(page2Box.getHeight() < page2Box.getWidth());
+        }
+    }
+
+    @Test
+    void mergeWithSize_shouldNormalizePageSizesAndTrimMargins() throws IOException {
+        MockMultipartFile smallPdf = createMockPdf("small.pdf", new PDRectangle(300, 400), "Small Doc");
+        MockMultipartFile largePdf = createMockPdf("large.pdf", PDRectangle.A4, "Large Doc");
+        List<MultipartFile> files = List.of(smallPdf, largePdf);
+
+        // mock merge actions
+        this.mockAndGenerateActualMergeRectangle(files, true, SizeStrategy.SMALLEST, null, null);
+
+        PdfStubResponse response = pdfService.mergeWithSize(List.of(smallPdf, largePdf), SizeStrategy.SMALLEST, VerticalAlign.TOP,
+                null, null, true, true, false);
+
+        assertEquals(200, response.httpCode());
+
+        try (PDDocument merged = Loader.loadPDF(response.content())) {
+            assertEquals(2, merged.getNumberOfPages());
+            float w1 = merged.getPage(0).getMediaBox().getWidth();
+            float w2 = merged.getPage(1).getMediaBox().getWidth();
+
+            assertEquals(w1, w2, 0.5f);
         }
     }
 
@@ -125,5 +140,63 @@ public class PdfServiceTest {
             doc.save(baos);
             return new MockMultipartFile("files", filename, "application/pdf", baos.toByteArray());
         }
+    }
+
+    private PDRectangle mockAndGenerateActualMergeRectangle(List<MultipartFile> files, boolean trimWhitespace, SizeStrategy sizeStrategy,
+                      Float customWidth, Float customHeight) throws IOException {
+
+        PdfUtil util = new PdfUtil();
+
+        List<PDDocument> openSources = new ArrayList<>();
+        try (PDDocument merged = new PDDocument()) {
+            for (MultipartFile file : files) {
+                if (file.isEmpty()) {
+                    return null;
+                }
+                openSources.add(Loader.loadPDF(file.getBytes()));
+            }
+
+            // crop whitespace on all pages if requested so size resolution uses actual content bounds
+            List<List<PDRectangle>> croppedBoxesPerDoc = new ArrayList<>();
+            for (PDDocument doc : openSources) {
+                List<PDRectangle> docBoxes = new ArrayList<>();
+                for (int i = 0; i < doc.getNumberOfPages(); i++) {
+                    PDRectangle box = trimWhitespace
+                            ? this.mockAndGenerateDetectContentBoundingBox(util, doc, i)
+                            : this.mockAndGenerateGetEffectivePageBox(util, doc.getPage(i));
+                    docBoxes.add(box);
+                }
+                croppedBoxesPerDoc.add(docBoxes);
+            }
+
+            return this.mockAndGenerateResolveTargetSize(util, croppedBoxesPerDoc, sizeStrategy, customWidth, customHeight);
+        }
+    }
+
+    // mock method PdfUtil#detectContentBoundingBox
+    private PDRectangle mockAndGenerateDetectContentBoundingBox(PdfUtil util, PDDocument doc, int i) throws IOException {
+        PDRectangle rec = util.detectContentBoundingBox(doc, i, 4f);
+        lenient().doReturn(rec).when(pdfUtil).detectContentBoundingBox(any(PDDocument.class), eq(i), eq(4f));
+//        Mockito.when(pdfUtil.detectContentBoundingBox(eq(doc), eq(i), eq(4f)))
+//                        .thenReturn(rec);
+
+        return rec;
+    }
+
+    // mock method PdfUtil#getEffectivePageBox
+    private PDRectangle mockAndGenerateGetEffectivePageBox(PdfUtil util, PDPage page) throws IOException {
+        PDRectangle rec = util.getEffectivePageBox(page);
+        lenient().doReturn(rec).when(pdfUtil).getEffectivePageBox(eq(page));
+
+        return rec;
+    }
+
+    // mock method PdfUtil#getEffectivePageBox
+    private PDRectangle mockAndGenerateResolveTargetSize(PdfUtil util, List<List<PDRectangle>> boxesPerDoc, SizeStrategy strategy,
+                                                         Float customWidth, Float customHeight) throws IOException {
+        PDRectangle rec = util.resolveTargetSize(boxesPerDoc, strategy, customWidth, customHeight);
+        lenient().doReturn(rec).when(pdfUtil).resolveTargetSize(anyList(), eq(strategy), eq(customWidth), eq(customHeight));
+
+        return rec;
     }
 }

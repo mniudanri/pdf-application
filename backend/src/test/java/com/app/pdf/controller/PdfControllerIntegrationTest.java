@@ -56,6 +56,28 @@ class PdfControllerIntegrationTest {
         }
     }
 
+    @Test
+    void mergeCustomEndpoint_shouldMergePdfsAndReturnPdfStream() throws Exception {
+        MockMultipartFile pdf1 = createPdfPart("files", "part1.pdf", "First Document");
+        MockMultipartFile pdf2 = createPdfPart("files", "part2.pdf", "Second Document");
+
+        MvcResult result = mockMvc.perform(multipart("/api/v1/pdf/merge-custom")
+                        .file(pdf1)
+                        .file(pdf2)
+                        .param("sizeStrategy", "SMALLEST")
+                        .param("trimWhitespace", "true")
+                        .param("adaptHeight", "true")
+                        .param("outputName", "final-merged.pdf"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_PDF))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"final-merged.pdf\""))
+                .andReturn();
+
+        try (PDDocument doc = Loader.loadPDF(result.getResponse().getContentAsByteArray())) {
+            assertEquals(2, doc.getNumberOfPages());
+        }
+    }
+
     private MockMultipartFile createPngPart(String partName, String filename, int w, int h, Color color) throws IOException {
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = img.createGraphics();
