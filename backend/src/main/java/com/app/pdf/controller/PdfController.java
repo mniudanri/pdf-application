@@ -72,9 +72,13 @@ public final class PdfController {
     }
 
     @PostMapping(value = "/pdf/compress", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<byte[]> compressPdf() {
-        // TODO: code implementation
-        return null;
+    public ResponseEntity<byte[]> compressPdf(
+            @RequestPart("file") MultipartFile file,
+            @RequestParam(value = "level", defaultValue = "2") int level,
+            @RequestParam(value = "outputName", defaultValue = "compressed.pdf") String outputName
+    ) {
+        PdfStubResponse result = pdfService.compress(file, level);
+        return buildPdfResponse(result, outputName, "compressed.pdf");
     }
 
     /**

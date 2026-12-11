@@ -290,6 +290,42 @@ public class PdfService {
     }
 
     /**
+     * Compresses embedded images inside a PDF based on compression level (1 = light, 2 = medium, 3+ = aggressive)
+     *
+     * @param file, file to be compressed
+     * @param level, level compressing
+     * @return dto response
+     */
+    public PdfStubResponse compress(MultipartFile file, int level) {
+        if (file == null || file.isEmpty()) {
+            return PdfStubResponse.from(400, "application/pdf", "File is empty".getBytes());
+        }
+        float jpegQuality = switch (level) {
+            case 1 -> 0.85f;
+            case 2 -> 0.65f;
+            default -> 0.45f;
+        };
+        float scaleFactor = switch (level) {
+            case 1 -> 0.90f;
+            case 2 -> 0.75f;
+            default -> 0.50f;
+        };
+        try (PDDocument document = Loader.loadPDF(file.getBytes());
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            for (PDPage page : document.getPages()) {
+                pdfUtil.compressResources(document, page.getResources(), jpegQuality, scaleFactor);
+            }
+            document.save(out);
+            if (out.size() == 0) {
+                return PdfStubResponse.from(500, "application/pdf", "Compressed result is empty".getBytes());
+            }
+            return PdfStubResponse.from(200, "application/pdf", out.toByteArray());
+        } catch (IOException e) {
+            return PdfStubResponse.from(500, "application/pdf", ("Error: " + e.getMessage()).getBytes());
+        }
+    }
+
+    /**
      * close all documents
      * @param documents list of document
      */

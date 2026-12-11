@@ -5,18 +5,24 @@ import com.app.pdf.dto.response.PdfStubResponse;
 import com.app.pdf.shared.enums.SizeStrategy;
 import com.app.pdf.shared.enums.VerticalAlign;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.multipdf.LayerUtility;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.PDResources;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.graphics.PDXObject;
 import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
+import org.apache.pdfbox.pdmodel.graphics.image.JPEGFactory;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.util.Matrix;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.imageio.ImageIO;
+import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -205,6 +211,45 @@ public class PdfUtil {
             return new PDRectangle(box.getLowerLeftY(), box.getLowerLeftX(), box.getHeight(), box.getWidth());
         }
         return box;
+    }
+
+    /**
+     * Compress document resource based on multiple scale factor
+     * this function calling recursive per each PDF page
+     * @param document, document
+     * @param resources, resource pdf compressed
+     * @param jpegQuality, percentage jpg to be compressed
+     * @param scaleFactor, multiply factor
+     */
+    public void compressResources(PDDocument document, PDResources resources, float jpegQuality, float scaleFactor) throws IOException {
+        if (resources == null) {
+            return;
+        }
+        for (COSName xObjectName : resources.getXObjectNames()) {
+            PDXObject xObject = resources.getXObject(xObjectName);
+            if (xObject instanceof PDImageXObject imageXObject) {
+                if (imageXObject.isStencil() || imageXObject.getBitsPerComponent() == 1) {
+                    continue;
+                }
+                BufferedImage originalImage = imageXObject.getImage();
+                if (originalImage == null) {
+                    continue;
+                }
+                int newWidth = Math.max(1, Math.round(originalImage.getWidth() * scaleFactor));
+                int newHeight = Math.max(1, Math.round(originalImage.getHeight() * scaleFactor));
+                BufferedImage resizedImage = new BufferedImage(newWidth, newHeight, BufferedImage.TYPE_INT_RGB);
+                Graphics2D g2d = resizedImage.createGraphics();
+                g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                g2d.setColor(Color.WHITE);
+                g2d.fillRect(0, 0, newWidth, newHeight);
+                g2d.drawImage(originalImage, 0, 0, newWidth, newHeight, null);
+                g2d.dispose();
+                PDImageXObject compressedImage = JPEGFactory.createFromImage(document, resizedImage, jpegQuality);
+                resources.put(xObjectName, compressedImage);
+            } else if (xObject instanceof PDFormXObject formXObject) {
+                compressResources(document, formXObject.getResources(), jpegQuality, scaleFactor);
+            }
+        }
     }
 
     /**
