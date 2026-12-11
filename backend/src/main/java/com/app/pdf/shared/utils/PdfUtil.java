@@ -3,12 +3,22 @@ package com.app.pdf.shared.utils;
 import com.app.pdf.dto.TrimmedImage;
 import com.app.pdf.dto.response.PdfStubResponse;
 import com.app.pdf.shared.enums.SizeStrategy;
+import com.app.pdf.shared.enums.VerticalAlign;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.multipdf.LayerUtility;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
+import org.apache.pdfbox.rendering.PDFRenderer;
+import org.apache.pdfbox.util.Matrix;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -81,6 +91,120 @@ public class PdfUtil {
         }
 
         return (chosen != null) ? chosen : PDRectangle.A4;
+    }
+
+    /**
+     * re-create box rectangle based on given strategy
+     * @param boxesPerDoc, list page/rectangle per input images
+     * @param strategy, strategy
+     * @param customWidth, width used for CUSTOM strategy
+     * @param customHeight, width used for CUSTOM strategy
+     * @return rectangle
+     */
+    public PDRectangle resolveTargetSize(
+            List<List<PDRectangle>> boxesPerDoc,
+            SizeStrategy strategy,
+            Float customWidth,
+            Float customHeight
+    ) {
+        SizeStrategy effectiveStrategy = (strategy != null) ? strategy : SizeStrategy.SMALLEST;
+
+        if (effectiveStrategy == SizeStrategy.CUSTOM) {
+            float width = (customWidth != null && customWidth > 0) ? customWidth : PDRectangle.A4.getWidth();
+            float height = (customHeight != null && customHeight > 0) ? customHeight : PDRectangle.A4.getHeight();
+            return new PDRectangle(width, height);
+        }
+
+        PDRectangle chosen = null;
+
+        for (List<PDRectangle> docBoxes : boxesPerDoc) {
+            for (PDRectangle box : docBoxes) {
+                if (effectiveStrategy == SizeStrategy.FIRST_PAGE) {
+                    return new PDRectangle(box.getWidth(), box.getHeight());
+                }
+
+                if (chosen == null) {
+                    chosen = new PDRectangle(box.getWidth(), box.getHeight());
+                    continue;
+                }
+
+                float currentArea = box.getWidth() * box.getHeight();
+                float chosenArea = chosen.getWidth() * chosen.getHeight();
+
+                if (effectiveStrategy == SizeStrategy.SMALLEST && currentArea < chosenArea) {
+                    chosen = new PDRectangle(box.getWidth(), box.getHeight());
+                } else if (effectiveStrategy == SizeStrategy.LARGEST && currentArea > chosenArea) {
+                    chosen = new PDRectangle(box.getWidth(), box.getHeight());
+                }
+            }
+        }
+
+        return (chosen != null) ? chosen : PDRectangle.A4;
+    }
+
+    /**
+     * crop blank space margin when trimming pages
+     *
+     * @param doc, document contains pages
+     * @param pageIndex, cursor index page
+     * @param paddingPts, padding to crop
+     * @return return pdf rectangle
+     */
+    public PDRectangle detectContentBoundingBox(PDDocument doc, int pageIndex, float paddingPts) throws IOException {
+        PDPage page = doc.getPage(pageIndex);
+        PDRectangle mediaBox = getEffectivePageBox(page);
+        PDFRenderer renderer = new PDFRenderer(doc);
+        BufferedImage image = renderer.renderImageWithDPI(pageIndex, 72f);
+        int width = image.getWidth();
+        int height = image.getHeight();
+        int minX = width;
+        int minY = height;
+        int maxX = 0;
+        int maxY = 0;
+        boolean hasContent = false;
+
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int rgb = image.getRGB(x, y);
+                int r = (rgb >> 16) & 0xFF;
+                int g = (rgb >> 8) & 0xFF;
+                int b = rgb & 0xFF;
+                if (r < 250 || g < 250 || b < 250) {
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                    hasContent = true;
+                }
+            }
+        }
+        if (!hasContent) {
+            return mediaBox;
+        }
+
+        float cropX = Math.max(mediaBox.getLowerLeftX(), mediaBox.getLowerLeftX() + minX - paddingPts);
+        float cropY = Math.max(mediaBox.getLowerLeftY(), mediaBox.getLowerLeftY() + (height - maxY - 1) - paddingPts);
+        float cropWidth = Math.min(mediaBox.getWidth() - (cropX - mediaBox.getLowerLeftX()), (maxX - minX + 1) + (paddingPts * 2));
+        float cropHeight = Math.min(mediaBox.getHeight() - (cropY - mediaBox.getLowerLeftY()), (maxY - minY + 1) + (paddingPts * 2));
+
+        PDRectangle croppedBox = new PDRectangle(cropX, cropY, cropWidth, cropHeight);
+        page.setCropBox(croppedBox);
+
+        return croppedBox;
+    }
+
+    /**
+     * get optimal rectangle based on crop size
+     * @param page, page contain crop location indexes
+     * @return rectangle
+     */
+    public PDRectangle getEffectivePageBox(PDPage page) {
+        PDRectangle box = (page.getCropBox() != null) ? page.getCropBox() : page.getMediaBox();
+        int rotation = page.getRotation();
+        if (rotation == 90 || rotation == 270) {
+            return new PDRectangle(box.getLowerLeftY(), box.getLowerLeftX(), box.getHeight(), box.getWidth());
+        }
+        return box;
     }
 
     /**

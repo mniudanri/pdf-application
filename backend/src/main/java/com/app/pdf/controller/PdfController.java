@@ -37,23 +37,38 @@ public final class PdfController {
             @RequestParam(value = "forceStretch", defaultValue = "false") boolean forceStretch,
             @RequestParam(value = "outputName", defaultValue = "images-converted.pdf") String outputName
     ) {
-        PdfStubResponse result = pdfService.convertImagesToPdf(
-                images,
-                sizeStrategy,
-                verticalAlign,
-                customWidth,
-                customHeight,
-                trimWhitespace,
-                adaptHeight,
-                forceStretch
-        );
+        PdfStubResponse result = pdfService.convertImagesToPdf(images, sizeStrategy, verticalAlign, customWidth,
+                customHeight, trimWhitespace, adaptHeight, forceStretch);
+
         return buildPdfResponse(result, outputName, "images-converted.pdf");
     }
 
     @PostMapping(value = "/pdf/merge", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<byte[]> mergeSimple() {
-        // TODO: code implementation
-        return null;
+    public ResponseEntity<byte[]> mergeSimple(
+            @RequestPart("files") List<MultipartFile> files,
+            @RequestParam(value = "normalizeLengths", defaultValue = "false") boolean normalizeLengths,
+            @RequestParam(value = "outputName", defaultValue = "merged.pdf") String outputName
+    ) {
+        PdfStubResponse result = pdfService.mergeWithoutSize(files, normalizeLengths);
+        return buildPdfResponse(result, outputName, "merged.pdf");
+    }
+
+    @PostMapping(value = "/pdf/merge-custom", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<byte[]> mergeCustom(
+            @RequestPart("files") List<MultipartFile> files,
+            @RequestParam(value = "sizeStrategy", defaultValue = "SMALLEST") SizeStrategy sizeStrategy,
+            @RequestParam(value = "verticalAlign", defaultValue = "CENTER") VerticalAlign verticalAlign,
+            @RequestParam(value = "customWidth", required = false) Float customWidth,
+            @RequestParam(value = "customHeight", required = false) Float customHeight,
+            @RequestParam(value = "trimWhitespace", defaultValue = "true") boolean trimWhitespace,
+            @RequestParam(value = "adaptHeight", defaultValue = "true") boolean adaptHeight,
+            @RequestParam(value = "forceStretch", defaultValue = "false") boolean forceStretch,
+            @RequestParam(value = "outputName", defaultValue = "merged-custom.pdf") String outputName
+    ) {
+        PdfStubResponse result = pdfService.mergeWithSize(files, sizeStrategy, verticalAlign, customWidth,
+                customHeight, trimWhitespace, adaptHeight, forceStretch);
+
+        return buildPdfResponse(result, outputName, "merged-custom.pdf");
     }
 
     @PostMapping(value = "/pdf/compress", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
