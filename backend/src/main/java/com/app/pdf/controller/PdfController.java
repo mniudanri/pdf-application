@@ -1,0 +1,96 @@
+package com.app.pdf.controller;
+
+import com.app.pdf.dto.response.PdfStubResponse;
+import com.app.pdf.service.PdfService;
+import com.app.pdf.shared.enums.SizeStrategy;
+import com.app.pdf.shared.enums.VerticalAlign;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/v1")
+@Validated
+public final class PdfController {
+    private final PdfService pdfService;
+
+    public PdfController(PdfService pdfService) {
+        this.pdfService = pdfService;
+    }
+
+    @PostMapping(value = "/pdf/image-to-pdf", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<byte[]> convertImagesToPdf(
+            @RequestPart("images") List<MultipartFile> images,
+            @RequestParam(value = "sizeStrategy", defaultValue = "SMALLEST") SizeStrategy sizeStrategy,
+            @RequestParam(value = "verticalAlign", defaultValue = "CENTER") VerticalAlign verticalAlign,
+            @RequestParam(value = "customWidth", required = false) Float customWidth,
+            @RequestParam(value = "customHeight", required = false) Float customHeight,
+            @RequestParam(value = "trimWhitespace", defaultValue = "true") boolean trimWhitespace,
+            @RequestParam(value = "adaptHeight", defaultValue = "true") boolean adaptHeight,
+            @RequestParam(value = "forceStretch", defaultValue = "false") boolean forceStretch,
+            @RequestParam(value = "outputName", defaultValue = "images-converted.pdf") String outputName
+    ) {
+        PdfStubResponse result = pdfService.convertImagesToPdf(
+                images,
+                sizeStrategy,
+                verticalAlign,
+                customWidth,
+                customHeight,
+                trimWhitespace,
+                adaptHeight,
+                forceStretch
+        );
+        return buildPdfResponse(result, outputName, "images-converted.pdf");
+    }
+
+    @PostMapping(value = "/pdf/merge", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<byte[]> mergeSimple() {
+        // TODO: code implementation
+        return null;
+    }
+
+    @PostMapping(value = "/pdf/compress", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<byte[]> compressPdf() {
+        // TODO: code implementation
+        return null;
+    }
+
+    /**
+     * convert object response to array of byte
+     * @param result, result from service
+     * @param requestedName, requested file name
+     * @param fallbackName, default file name
+     * @return array of byte
+     */
+    private ResponseEntity<byte[]> buildPdfResponse(PdfStubResponse result, String requestedName, String fallbackName) {
+        if (result.httpCode() != 200) {
+            return ResponseEntity.status(result.httpCode()).contentType(MediaType.TEXT_PLAIN)
+                    .body(result.content());
+        }
+
+        String baseName = (requestedName == null || requestedName.isBlank()) ? fallbackName : requestedName.trim();
+        // strip invalid characters
+        baseName = baseName.replaceAll("[\\\\/:*?\"<>|]", "_");
+        String safeFilename = baseName.toLowerCase().endsWith(".pdf") ? baseName : baseName + ".pdf";
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+
+        // check encoder, otherwise convert to utf-8 characters
+        boolean isAscii = StandardCharsets.US_ASCII.newEncoder().canEncode(safeFilename);
+        ContentDisposition disposition = isAscii
+                ? ContentDisposition.attachment().filename(safeFilename).build()
+                : ContentDisposition.attachment().filename(safeFilename, StandardCharsets.UTF_8).build();
+
+        headers.setContentDisposition(disposition);
+
+        return ResponseEntity.ok().headers(headers).body(result.content());
+    }
+}
