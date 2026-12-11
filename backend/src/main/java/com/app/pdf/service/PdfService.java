@@ -1,6 +1,7 @@
 package com.app.pdf.service;
 
 import com.app.pdf.dto.TrimmedImage;
+import com.app.pdf.dto.request.PdfAnnotationItem;
 import com.app.pdf.dto.response.PdfStubResponse;
 import com.app.pdf.shared.enums.SizeStrategy;
 import com.app.pdf.shared.enums.VerticalAlign;
@@ -12,24 +13,36 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
 import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
+import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.util.Matrix;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
+import javax.imageio.ImageIO;
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 
 @Service
 public class PdfService {
     private final PdfUtil pdfUtil;
+    private final ObjectMapper objectMapper;
 
-    public PdfService(PdfUtil pdfUtil) {
+    public PdfService(PdfUtil pdfUtil, ObjectMapper objectMapper) {
         this.pdfUtil = pdfUtil;
+        this.objectMapper = objectMapper;
     }
 
     /**
@@ -319,6 +332,121 @@ public class PdfService {
             if (out.size() == 0) {
                 return PdfStubResponse.from(500, "application/pdf", "Compressed result is empty".getBytes());
             }
+            return PdfStubResponse.from(200, "application/pdf", out.toByteArray());
+        } catch (IOException e) {
+            return PdfStubResponse.from(500, "application/pdf", ("Error: " + e.getMessage()).getBytes());
+        }
+    }
+
+    /**
+     * count page in PDF
+     * @param file, PDF file
+     * @return integer count
+     */
+    public int getPageCount(MultipartFile file) throws IOException {
+        try (PDDocument document = Loader.loadPDF(file.getBytes())) {
+            return document.getNumberOfPages();
+        }
+    }
+
+    /**
+     * renders a specific 0-based PDF page as a PNG image for the interactive frontend editor
+     *
+     * @param file, PDF file
+     * @param pageIndex, index specific page
+     * @return dto response
+     */
+    public PdfStubResponse renderPagePreview(MultipartFile file, int pageIndex) {
+        if (file == null || file.isEmpty()) {
+            return PdfStubResponse.from(400, "text/plain", "PDF file is empty".getBytes());
+        }
+
+        try (PDDocument document = Loader.loadPDF(file.getBytes());
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+
+            if (pageIndex < 0 || pageIndex >= document.getNumberOfPages()) {
+                return PdfStubResponse.from(400, "text/plain", "Invalid pageIndex".getBytes());
+            }
+
+            PDFRenderer renderer = new PDFRenderer(document);
+            BufferedImage image = renderer.renderImageWithDPI(pageIndex, 144f); // 2x crisp preview
+            ImageIO.write(image, "PNG", out);
+
+            return PdfStubResponse.from(200, "image/png", out.toByteArray());
+        } catch (IOException e) {
+            return PdfStubResponse.from(500, "text/plain", ("Error: " + e.getMessage()).getBytes());
+        }
+    }
+
+    /**
+     * draws text fields and hand-drawn signatures onto the specified PDF pages
+     *
+     * @param file, PDF file
+     * @param annotationsJson, json format
+     * @return dto response
+     */
+    public PdfStubResponse applyAnnotations(MultipartFile file, String annotationsJson) {
+        if (file == null || file.isEmpty()) {
+            return PdfStubResponse.from(400, "application/pdf", "PDF file is empty".getBytes());
+        }
+
+        List<PdfAnnotationItem> annotations = objectMapper.readValue(annotationsJson, new TypeReference<List<PdfAnnotationItem>>() {});
+
+        try (PDDocument document = Loader.loadPDF(file.getBytes());
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+
+            PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+
+            if (annotations != null) {
+                for (PdfAnnotationItem item : annotations) {
+                    if (item.pageIndex() < 0 || item.pageIndex() >= document.getNumberOfPages()) {
+                        continue;
+                    }
+
+                    PDPage page = document.getPage(item.pageIndex());
+                    PDRectangle box = (page.getCropBox() != null) ? page.getCropBox() : page.getMediaBox();
+                    float pageWidth = box.getWidth();
+                    float pageHeight = box.getHeight();
+
+                    try (PDPageContentStream cs = new PDPageContentStream(
+                            document, page, PDPageContentStream.AppendMode.APPEND, true, true)) {
+
+                        if ("TEXT".equalsIgnoreCase(item.type()) && item.text() != null && !item.text().isBlank()) {
+                            float size = (item.fontSize() != null && item.fontSize() > 0) ? item.fontSize() : 12f;
+                            float pdfX = box.getLowerLeftX() + (item.xRatio() * pageWidth);
+                            // Convert top-left ratio to bottom-left PDF baseline
+                            float pdfY = box.getLowerLeftY() + pageHeight - (item.yRatio() * pageHeight) - size;
+
+                            Color color = pdfUtil.parseHexColor(item.hexColor());
+                            cs.beginText();
+                            cs.setFont(font, size);
+                            cs.setNonStrokingColor(color);
+                            cs.newLineAtOffset(pdfX, pdfY);
+                            cs.showText(item.text());
+                            cs.endText();
+
+                        } else if ("SIGNATURE".equalsIgnoreCase(item.type()) && item.signatureBase64() != null) {
+                            String rawBase64 = item.signatureBase64().contains(",")
+                                    ? item.signatureBase64().substring(item.signatureBase64().indexOf(",") + 1)
+                                    : item.signatureBase64();
+
+                            byte[] imgBytes = Base64.getDecoder().decode(rawBase64);
+                            BufferedImage sigImage = ImageIO.read(new ByteArrayInputStream(imgBytes));
+                            if (sigImage != null) {
+                                PDImageXObject pdSig = LosslessFactory.createFromImage(document, sigImage);
+                                float drawW = item.widthRatio() * pageWidth;
+                                float drawH = item.heightRatio() * pageHeight;
+                                float pdfX = box.getLowerLeftX() + (item.xRatio() * pageWidth);
+                                float pdfY = box.getLowerLeftY() + pageHeight - ((item.yRatio() + item.heightRatio()) * pageHeight);
+
+                                cs.drawImage(pdSig, pdfX, pdfY, drawW, drawH);
+                            }
+                        }
+                    }
+                }
+            }
+
+            document.save(out);
             return PdfStubResponse.from(200, "application/pdf", out.toByteArray());
         } catch (IOException e) {
             return PdfStubResponse.from(500, "application/pdf", ("Error: " + e.getMessage()).getBytes());

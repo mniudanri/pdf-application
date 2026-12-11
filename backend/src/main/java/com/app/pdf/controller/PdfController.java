@@ -12,8 +12,10 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -79,6 +81,35 @@ public final class PdfController {
     ) {
         PdfStubResponse result = pdfService.compress(file, level);
         return buildPdfResponse(result, outputName, "compressed.pdf");
+    }
+
+    @PostMapping(value = "/pdf/page-count", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<Map<String, Integer>> getPageCount(@RequestPart("file") MultipartFile file) throws IOException {
+        return ResponseEntity.ok(Map.of("pageCount", pdfService.getPageCount(file)));
+    }
+
+    @PostMapping(value = "/pdf/page-preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<byte[]> getPagePreview(
+            @RequestPart("file") MultipartFile file,
+            @RequestParam(value = "pageIndex", defaultValue = "0") int pageIndex
+    ) {
+        PdfStubResponse result = pdfService.renderPagePreview(file, pageIndex);
+        if (result.httpCode() != 200) {
+            return ResponseEntity.status(result.httpCode()).contentType(MediaType.TEXT_PLAIN).body(result.content());
+        }
+
+        return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).body(result.content());
+    }
+
+    @PostMapping(value = "/pdf/annotate", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<byte[]> annotatePdf(
+            @RequestPart("file") MultipartFile file,
+            @RequestPart("annotations") String annotationsJson,
+            @RequestParam(value = "outputName", defaultValue = "signed.pdf") String outputName
+    ) throws IOException {
+        PdfStubResponse result = pdfService.applyAnnotations(file, annotationsJson);
+
+        return buildPdfResponse(result, outputName, "signed.pdf");
     }
 
     /**

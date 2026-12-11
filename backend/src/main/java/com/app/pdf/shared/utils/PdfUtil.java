@@ -3,13 +3,9 @@ package com.app.pdf.shared.utils;
 import com.app.pdf.dto.TrimmedImage;
 import com.app.pdf.dto.response.PdfStubResponse;
 import com.app.pdf.shared.enums.SizeStrategy;
-import com.app.pdf.shared.enums.VerticalAlign;
-import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.cos.COSName;
-import org.apache.pdfbox.multipdf.LayerUtility;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
-import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.PDResources;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.graphics.PDXObject;
@@ -17,14 +13,12 @@ import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
 import org.apache.pdfbox.pdmodel.graphics.image.JPEGFactory;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.rendering.PDFRenderer;
-import org.apache.pdfbox.util.Matrix;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -249,6 +243,22 @@ public class PdfUtil {
             } else if (xObject instanceof PDFormXObject formXObject) {
                 compressResources(document, formXObject.getResources(), jpegQuality, scaleFactor);
             }
+        }
+    }
+
+    /**
+     * get color from hex format
+     * @param hex, string
+     * @return Color
+     */
+    public Color parseHexColor(String hex) {
+        if (hex == null || hex.isBlank()) {
+            return Color.BLACK;
+        }
+        try {
+            return Color.decode(hex.startsWith("#") ? hex : "#" + hex);
+        } catch (NumberFormatException e) {
+            return Color.BLACK;
         }
     }
 
