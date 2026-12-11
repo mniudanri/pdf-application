@@ -113,9 +113,46 @@ class PdfControllerIntegrationTest {
     void compressEndpoint_shouldReturnBadRequestOnEmptyFile() throws Exception {
         MockMultipartFile empty = new MockMultipartFile("file", "empty.pdf", MediaType.APPLICATION_PDF_VALUE, new byte[0]);
 
-        mockMvc.perform(multipart("/api/v1/pdf/compress")
-                        .file(empty)
-                        .param("level", "2"))
+        mockMvc.perform(multipart("/api/v1/pdf/compress").file(empty).param("level", "2"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void pageCountAndAnnotateEndpoints_shouldInspectAndSignPdf() throws Exception {
+        MockMultipartFile pdf = createPdfPart("file", "form.pdf", "Applicant Name:");
+
+        // verify /api/v1/pdf/page-count
+        mockMvc.perform(multipart("/api/v1/pdf/page-count").file(pdf))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pageCount").value(1));
+
+        // verify /api/v1/pdf/page-preview returns png bytes
+        mockMvc.perform(multipart("/api/v1/pdf/page-preview").file(pdf).param("pageIndex", "0"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_PNG));
+
+        // verify /api/v1/pdf/annotate applies JSON text overlay
+        String annotationsJson = """
+                [
+                  {
+                    "type": "TEXT",
+                    "pageIndex": 0,
+                    "xRatio": 0.35,
+                    "yRatio": 0.15,
+                    "widthRatio": 0.3,
+                    "heightRatio": 0.05,
+                    "text": "Test text",
+                    "fontSize": 14,
+                    "hexColor": "#000000"
+                  }
+                ]
+                """;
+
+        MockMultipartFile annotationsPart = new MockMultipartFile("annotations", "", MediaType.APPLICATION_JSON_VALUE, annotationsJson.getBytes(StandardCharsets.UTF_8));
+
+        mockMvc.perform(multipart("/api/v1/pdf/annotate").file(pdf).file(annotationsPart).param("outputName", "signed-form.pdf"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_PDF))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"signed-form.pdf\""));
     }
 }

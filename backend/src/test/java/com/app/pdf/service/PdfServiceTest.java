@@ -131,6 +131,17 @@ public class PdfServiceTest {
         }
     }
 
+    @Test
+    void renderPagePreview_shouldReturnPngImageBytes() throws IOException {
+        MockMultipartFile pdf = createMockPdf("preview.pdf", PDRectangle.A4, "Preview Page");
+
+        PdfStubResponse response = pdfService.renderPagePreview(pdf, 0);
+
+        assertEquals(200, response.httpCode());
+        assertEquals("image/png", response.contentType());
+        assertTrue(response.content().length > 100);
+    }
+
     private MockMultipartFile createMockImage(String filename, String format, int canvasW, int canvasH,
                                               int boxX, int boxY, int boxW, int boxH, Color boxColor) throws IOException {
 
