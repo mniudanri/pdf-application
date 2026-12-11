@@ -108,4 +108,14 @@ class PdfControllerIntegrationTest {
             return new MockMultipartFile(partName, filename, MediaType.APPLICATION_PDF_VALUE, baos.toByteArray());
         }
     }
+
+    @Test
+    void compressEndpoint_shouldReturnBadRequestOnEmptyFile() throws Exception {
+        MockMultipartFile empty = new MockMultipartFile("file", "empty.pdf", MediaType.APPLICATION_PDF_VALUE, new byte[0]);
+
+        mockMvc.perform(multipart("/api/v1/pdf/compress")
+                        .file(empty)
+                        .param("level", "2"))
+                .andExpect(status().isBadRequest());
+    }
 }

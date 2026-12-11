@@ -9,6 +9,7 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.PDResources;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
@@ -105,6 +106,28 @@ public class PdfServiceTest {
             float w2 = merged.getPage(1).getMediaBox().getWidth();
 
             assertEquals(w1, w2, 0.5f);
+        }
+    }
+
+    @Test
+    void compress_shouldReturnValidPdfAndRejectEmptyFile() throws IOException {
+        MockMultipartFile emptyFile = new MockMultipartFile("file", "empty.pdf", "application/pdf", new byte[0]);
+        PdfStubResponse badResponse = pdfService.compress(emptyFile, 2);
+        assertEquals(400, badResponse.httpCode());
+        // verify empty PDF did not call compress util
+        verify(pdfUtil, times(0))
+                .compressResources(any(PDDocument.class), any(PDResources.class), anyFloat(), anyFloat());
+
+
+        MockMultipartFile validPdf = createMockPdf("doc.pdf", PDRectangle.A4, "Compressible Document");
+        PdfStubResponse okResponse = pdfService.compress(validPdf, 2);
+        assertEquals(200, okResponse.httpCode());
+        // verify valid PDF processed in compress util 1 times
+        verify(pdfUtil, times(1))
+                .compressResources(any(PDDocument.class), any(PDResources.class), anyFloat(), anyFloat());
+
+        try (PDDocument doc = Loader.loadPDF(okResponse.content())) {
+            assertEquals(1, doc.getNumberOfPages());
         }
     }
 
