@@ -15,6 +15,7 @@ import { CompressTab } from './components/CompressTab';
 import { AnnotatePdfTab } from './components/AnnotatePdfTab'; // 1. Added tab import
 import { PdfPreviewPanel } from './components/PdfPreviewPanel';
 import type { PdfDownloadResult } from './types/pdf';
+import { AppFooter } from './components/AppFooter';
 
 export function App() {
   const [previewResult, setPreviewResult] = useState<PdfDownloadResult | null>(null);
@@ -74,6 +75,10 @@ export function App() {
           <PdfPreviewPanel result={previewResult} onClear={() => setPreviewResult(null)} />
         </Container>
       </AppShell.Main>
+
+      <AppShell.Footer>
+        <AppFooter />
+      </AppShell.Footer>
     </AppShell>
   );
 }
