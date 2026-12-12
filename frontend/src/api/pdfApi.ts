@@ -1,8 +1,8 @@
 import { postMultipartForPdf, validateUploadSize } from './client';
 import type { PdfAnnotationItem, PdfDownloadResult, SizeStrategy, VerticalAlign } from '../types/pdf';
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
-const HEALTH_URL = import.meta.env.VITE_HEALTH_URL || '/actuator/health';
+const API_BASE_URL = (import.meta.env.PDF_BACKEND_API_BASE_URL || '').replace(/\/$/, '');
+const HEALTH_URL = import.meta.env.PDF_BACKEND_HEALTH_URL || '/actuator/health';
 
 export async function checkBackendHealth(): Promise<boolean> {
   try {
