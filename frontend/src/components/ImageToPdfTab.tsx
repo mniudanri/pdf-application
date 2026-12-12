@@ -15,6 +15,7 @@ import {
 import { IconEye, IconPhoto } from '@tabler/icons-react';
 import { convertImagesToPdf } from '../api/pdfApi';
 import type { PdfDownloadResult, SizeStrategy, VerticalAlign } from '../types/pdf';
+import { FileQueueList } from './FileQueueList';
 
 interface ImageToPdfTabProps {
   onResult: (result: PdfDownloadResult) => void;
@@ -68,6 +69,13 @@ export function ImageToPdfTab({ onResult }: ImageToPdfTabProps) {
 
   return (
     <Stack gap="md">
+      <FileQueueList
+        files={images}
+        onChange={setImages}
+        accept="image/*"
+        addButtonLabel={images.length === 0 ? 'Select Images' : 'Add Another Image'}
+        emptyLabel="No images added yet. Click 'Select Images' to add PNG, JPG, BMP, or GIF files."
+      />
       <FileInput
         label="Select Images (PNG, JPG, JPEG, BMP, GIF)"
         placeholder="Choose one or more images"

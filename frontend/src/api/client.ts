@@ -1,7 +1,7 @@
 import type { PdfDownloadResult } from '../types/pdf';
 
 const API_BASE_URL = (import.meta.env.PDF_BACKEND_API_BASE_URL || '').replace(/\/$/, '');
-const TIMEOUT_MS = Number(import.meta.env.PDF_BACKEND_REQUEST_TIMEOUT_MS || 30000);
+const TIMEOUT_MS = Number(import.meta.env.PDF_BACKEND_REQUEST_TIMEOUT_MS || 80000);
 const MAX_UPLOAD_BYTES = Number(import.meta.env.PDF_MAX_UPLOAD_BYTES || 52428800);
 
 export function validateUploadSize(files: File[]): void {
