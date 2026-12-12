@@ -15,6 +15,7 @@ import {
 import { IconEye, IconFiles } from '@tabler/icons-react';
 import { mergeCustomPdfs } from '../api/pdfApi';
 import type { PdfDownloadResult, SizeStrategy, VerticalAlign } from '../types/pdf';
+import { FileQueueList } from './FileQueueList';
 
 interface MergeCustomTabProps {
   onResult: (result: PdfDownloadResult) => void;
@@ -68,6 +69,13 @@ export function MergeCustomTab({ onResult }: MergeCustomTabProps) {
 
   return (
     <Stack gap="md">
+      <FileQueueList
+        files={files}
+        onChange={setFiles}
+        accept="application/pdf"
+        addButtonLabel={files.length === 0 ? 'Select PDFs' : 'Add Another PDF'}
+        emptyLabel="No PDFs added yet. Click 'Select PDFs' to build your merge list."
+      />
       <FileInput
         label="Select PDF Files"
         placeholder="Choose PDFs in merge order"

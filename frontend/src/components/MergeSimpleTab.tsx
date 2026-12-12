@@ -3,6 +3,7 @@ import { Alert, Badge, Button, FileInput, Group, Stack, Switch, TextInput } from
 import { IconEye, IconFiles } from '@tabler/icons-react';
 import { mergeSimplePdfs } from '../api/pdfApi';
 import type { PdfDownloadResult } from '../types/pdf';
+import { FileQueueList } from './FileQueueList';
 
 interface MergeSimpleTabProps {
   onResult: (result: PdfDownloadResult) => void;
@@ -39,6 +40,13 @@ export function MergeSimpleTab({ onResult }: MergeSimpleTabProps) {
 
   return (
     <Stack gap="md">
+      <FileQueueList
+        files={files}
+        onChange={setFiles}
+        accept="application/pdf"
+        addButtonLabel={files.length === 0 ? 'Select PDFs' : 'Add Another PDF'}
+        emptyLabel="No PDFs added yet. Click 'Select PDFs' to build your merge list."
+      />
       <FileInput
         label="Select PDF Files"
         placeholder="Choose PDFs to concatenate"
