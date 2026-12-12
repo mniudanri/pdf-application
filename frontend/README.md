@@ -1,75 +1,36 @@
-# React + TypeScript + Vite
+# PDF Application
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Web interface for the PDF Application Service built with React 19, Vite, TypeScript, and Mantine.
 
-Currently, two official plugins are available:
+## Setup & Run
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+# Configure environment variables (or copy .env.example)
+cp .env.example .env
 
-## React Compiler
+export PDF_APP_BACKEND_API_BASE_URL=<BACKEND_URL>
+export PDF_BACKEND_HEALTH_URL=/actuator/health
+export PDF_BACKEND_REQUEST_TIMEOUT_MS=30000
+export PDF_MAX_UPLOAD_BYTES=52428800
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+# Install packages
+npm install
 
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+# Launch local dev server
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Visit `http://localhost:5175`. Look at the top header for the **backend** status indicator—a green dot confirms the app successfully reached `http://localhost:8080/actuator/health`.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Scripts
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+- `npm run dev` — Launches the local development server on port `5175` and forwards `/api` and `/actuator` calls to `:8080`.
+- `npm run build` — Runs TypeScript checks and outputs the optimized bundle into `dist/`.
+- `npm run preview` — Serves the compiled `dist/` bundle locally for verification.
+- `npm run lint` — Runs ESLint checks, including module boundary rules (`types` -> `api` -> `components` -> `App`).
 
-```
+## Requirements
+
+- Node.js v22 or newer
+- npm
+- Running `PDF Application Server` instance on port `8080`
