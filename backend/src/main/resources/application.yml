@@ -1,0 +1,18 @@
+management:
+  endpoints:
+    web:
+      cors:
+        allowed-origins: ${app.cors.allowed-origins}
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+spring:
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 25MB
+app:
+  cors:
+    allowed-origins: ${PDF_APP_FRONTEND_URL}
