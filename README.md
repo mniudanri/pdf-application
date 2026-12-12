@@ -18,7 +18,7 @@ Run the backend first, then start the frontend in a second terminal:
 cd backend
 mvn spring-boot:run
 
-# Terminal 2: Web console (http://localhost:5173)
+# Terminal 2: Web console (http://localhost:5175)
 cd frontend
 npm install
 npm run dev
